@@ -1,0 +1,55 @@
+name: MSBuild
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:   # lets you hit "Run workflow" manually from the Actions tab
+
+permissions:
+  contents: read
+
+env:
+  SOLUTION_FILE: Explorer.sln
+  BUILD_CONFIGURATION: Release
+  BUILD_PLATFORM: x64
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      # Puts cl, link, rc and muirct (needed by the post-build MUI steps) on PATH
+      - name: Set up MSVC dev environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64
+
+      - name: Build ExplorerEx (explorer.exe)
+        shell: cmd
+        run: >
+          msbuild "%SOLUTION_FILE%"
+          /m
+          /p:Configuration=%BUILD_CONFIGURATION%
+          /p:Platform=%BUILD_PLATFORM%
+          /v:minimal
+
+      - name: Short commit SHA
+        shell: bash
+        run: echo "SHORT_SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ExplorerEx-${{ env.SHORT_SHA }}
+          path: |
+            src/x64/Release/explorer.exe
+            src/x64/Release/explorer.pdb
+            src/x64/Release/*/explorer.exe.mui
+          if-no-files-found: error
