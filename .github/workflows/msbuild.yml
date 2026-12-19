@@ -17,13 +17,32 @@ env:
 
 jobs:
   build:
-    runs-on: windows-latest
+    # Pinned: v143 is VS 2022's native toolset; windows-latest can move to a newer VS
+    runs-on: windows-2022
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           submodules: true
+
+      # The runner's VS doesn't ship ATL (atlbase.h etc.), so add the component
+      - name: Install C++ ATL component
+        shell: pwsh
+        run: |
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          $vs = & "$installer\vswhere.exe" -latest -products * -property installationPath
+          Write-Host "VS install: $vs"
+          $args = @(
+            'modify', '--installPath', "`"$vs`"",
+            '--add', 'Microsoft.VisualStudio.Component.VC.ATL',
+            '--quiet', '--norestart', '--nocache'
+          )
+          $p = Start-Process -FilePath "$installer\vs_installer.exe" -ArgumentList $args -Wait -PassThru -NoNewWindow
+          Write-Host "vs_installer exit code: $($p.ExitCode)"
+          $atl = Get-ChildItem "$vs\VC\Tools\MSVC\*\atlmfc\include\atlbase.h" -ErrorAction SilentlyContinue
+          if (-not $atl) { throw "atlbase.h still missing after install" }
+          $atl | ForEach-Object { Write-Host "Found: $($_.FullName)" }
 
       # Puts cl, link, rc and muirct (needed by the post-build MUI steps) on PATH
       - name: Set up MSVC dev environment
